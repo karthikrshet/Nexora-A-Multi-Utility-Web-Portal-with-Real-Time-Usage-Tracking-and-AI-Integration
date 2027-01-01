@@ -1,10 +1,9 @@
 // backend/middleware/auth.js
 // ESM module — used by routes with `import { authenticate } from "../middleware/auth.js";`
 import jwt from "jsonwebtoken";
+import { jwtSecret } from "../utils/jwtSecret.js";
 import User from "../models/User.js"; // adjust path if your User model is elsewhere
 
-// If your project uses a different secret, set it in .env as JWT_SECRET
-const JWT_SECRET = process.env.JWT_SECRET || "devsecret";
 
 /**
  * Authenticate middleware (keeps the same name 'authenticate' used in your routes)
@@ -19,7 +18,7 @@ export async function authenticate(req, res, next) {
 
     let payload;
     try {
-      payload = jwt.verify(token, JWT_SECRET);
+      payload = jwt.verify(token, jwtSecret());
     } catch (err) {
       return res.status(401).json({ ok: false, error: "Invalid token", details: err.message });
     }
@@ -32,7 +31,7 @@ export async function authenticate(req, res, next) {
     if (!user) return res.status(401).json({ ok: false, error: "User not found" });
 
     // attach user to req
-    req.user = user;
+    req.user = { ...user, id: String(user._id) }; // plain objects have no id of their own
     next();
   } catch (err) {
     console.error("authenticate error:", err);

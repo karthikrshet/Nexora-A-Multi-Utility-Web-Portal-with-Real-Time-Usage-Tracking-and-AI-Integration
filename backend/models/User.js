@@ -19,6 +19,9 @@ const userSchema = new mongoose.Schema({
   interests: [{ type: String, enum: INTERESTS }],
   darkMode: { type: Boolean, default: false },
 
+  avatar: { type: String },
+  points: { type: Number, default: 0 },
+
   googleId: { type: String },
 }, { timestamps: true });
 
