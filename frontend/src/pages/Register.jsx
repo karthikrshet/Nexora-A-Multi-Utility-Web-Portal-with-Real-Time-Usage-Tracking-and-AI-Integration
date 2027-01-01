@@ -14,7 +14,6 @@ export default function Register() {
     email: "",       // NEW
     password: "",
     name: "",
-    role: "user",
   });
 
   const [error, setError] = useState("");
@@ -115,21 +114,6 @@ export default function Register() {
                 onChange={(e) => setForm({ ...form, password: e.target.value })}
                 required
               />
-            </div>
-
-            <div>
-              <label className="block text-sm text-gray-700 dark:text-gray-300 mb-1">Role</label>
-              <select
-                className="w-full px-3 py-2 rounded border dark:bg-gray-700 dark:text-white focus:ring-2 focus:ring-indigo-500"
-                value={form.role}
-                onChange={(e) => setForm({ ...form, role: e.target.value })}
-              >
-                <option value="user">User</option>
-                <option value="admin">Admin</option>
-              </select>
-              <p className="text-xs text-gray-500 mt-1">
-                Note: Only the first registered user becomes super admin; others may need approval.
-              </p>
             </div>
 
             <button

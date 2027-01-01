@@ -7,10 +7,13 @@ import fs from "fs";
 import path from "path";
 import User, { INTERESTS } from "../models/User.js";
 import { authenticate } from "../middleware/auth.js";
+import { jwtSecret } from "../utils/jwtSecret.js";
 // NOTE: removed sendVerificationMail import since verification is disabled
 
 const router = express.Router();
-const JWT_SECRET = process.env.JWT_SECRET || "secret123";
+
+/** The text as it is, also when it has signs like . or * in it */
+const exactly = (text) => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i");
 const JWT_EXPIRES = process.env.JWT_EXPIRES || "7d";
 
 /**
@@ -23,7 +26,7 @@ function signToken(user) {
       role: user.role,
       isSuperAdmin: !!user.isSuperAdmin
     },
-    JWT_SECRET,
+    jwtSecret(),
     { expiresIn: JWT_EXPIRES }
   );
 }
@@ -35,15 +38,16 @@ function signToken(user) {
  */
 router.post("/register", async (req, res) => {
   try {
-    const { name, email, username, password, role: requestedRole } = req.body || {};
-    if (!name || !email || !password) {
+    const { name, email, username, password } = req.body || {};
+    const isText = (value) => typeof value === "string" && value.trim() !== "";
+    if (![name, email, password].every(isText) || (username && !isText(username))) {
       return res.status(400).json({ error: "Name, email and password are required" });
     }
 
     // check duplicate by email or username (case-insensitive email)
     const duplicate = await User.findOne({
       $or: [
-        { email: new RegExp(`^${String(email)}$`, "i") },
+        { email: exactly(email) },
         ...(username ? [{ username }] : [])
       ]
     });
@@ -57,7 +61,7 @@ router.post("/register", async (req, res) => {
       email,
       username: username || email.split("@")[0],
       password: hashed,
-      role: isFirst ? "admin" : (requestedRole || "user"),
+      role: isFirst ? "admin" : "user", // only an admin can make other admins
       isSuperAdmin: !!isFirst,
       verified: true, // AUTO-VERIFY
       interests: [],
@@ -95,16 +99,16 @@ router.post("/register", async (req, res) => {
 router.post("/login", async (req, res) => {
   try {
     // Accept either emailOrUsername, username, or email for compatibility
-    const identifier = req.body.emailOrUsername || req.body.username || req.body.email;
-    const { password } = req.body || {};
-    if (!identifier || !password) {
+    const { emailOrUsername, username, email, password } = req.body || {};
+    const identifier = emailOrUsername || username || email;
+    if (typeof identifier !== "string" || typeof password !== "string" || !identifier || !password) {
       return res.status(400).json({ error: "Username/Email and password required" });
     }
 
     const user = await User.findOne({
       $or: [
         { username: identifier },
-        { email: new RegExp(`^${String(identifier)}$`, "i") }
+        { email: exactly(identifier) }
       ]
     });
 
@@ -162,18 +166,20 @@ router.put("/preferences", authenticate, async (req, res) => {
 const UPLOAD_DIR = path.join(process.cwd(), "uploads");
 try { fs.mkdirSync(UPLOAD_DIR, { recursive: true }); } catch (e) { /* ignore */ }
 
+const IMAGE_TYPES = { "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif" };
+
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, UPLOAD_DIR),
   filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname) || "";
+    const ext = IMAGE_TYPES[file.mimetype]; // never the ending that the browser sends
     const base = Date.now() + "-" + Math.round(Math.random() * 1e9);
     cb(null, `${base}${ext}`);
   }
 });
 
 const fileFilter = (req, file, cb) => {
-  if (!file.mimetype.startsWith("image/")) {
-    return cb(new Error("Only image files are allowed"), false);
+  if (!IMAGE_TYPES[file.mimetype]) {
+    return cb(new Error("Only JPG, PNG, WebP and GIF images are allowed"), false);
   }
   cb(null, true);
 };
